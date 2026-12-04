@@ -154,9 +154,9 @@ class WeatherFx : public Component {
   enum Life : uint8_t { LIFE_OFF = 0, LIFE_ON, LIFE_END };
 
  protected:
-  static const int ND = 32;   // сила осадков (Params::count), не больше
-  static const int NF = 16;   // снежинки
-  static const int NC = 3;    // облака
+  static constexpr int ND = 32;   // сила осадков (Params::count), не больше
+  static constexpr int NF = 16;   // снежинки
+  static constexpr int NC = 3;    // облака
   static const int NST = 24;  // звёзды: 12 при часах, 24 на весь экран
   static const int NCS = 10;     // звёзд в созвездии, не больше
   static const int NDASH = 128;  // чёрточек пунктира
@@ -475,7 +475,7 @@ class WeatherFx : public Component {
   // 1 лепестки яблонь, 2 тополиный пух) и сколько; у каждой частицы — где,
   // скорость, фазы качания, поворота и переворота, сколько ещё лежит, кадр,
   // какой стороной к нам и прозрачность; картинки — дальние и ближние
-  static const int NSEA = 16;
+  static constexpr int NSEA = 16;
   int sea_kind_{0}, nsea_{0};
   uint8_t sealife_[NSEA]{};  // Life
   float sea_x_[NSEA]{}, sea_y_[NSEA]{}, sea_v_[NSEA]{}, sea_ph_[NSEA]{}, sea_rot_[NSEA]{}, sea_spin_[NSEA]{};
@@ -600,7 +600,7 @@ class WeatherFx : public Component {
 
   // ---- Дождь и град (rain.cpp) ----
   using Sprite = FxSprite;
-  static const int NRS = 40;   // струй дождя и градин
+  static constexpr int NRS = 40;   // струй дождя и градин
   static const int NSPL = 32;  // брызг и отскоков
   static const int NSTV = 6;   // картинок струи: 3 слоя глубины × 2 длины
 
@@ -645,7 +645,7 @@ class WeatherFx : public Component {
   static const int NSN = 24;   // снежинок и стаек дальних точек
   // Места слоёв снега: с 0 — стайки дальних, с SN_MID0 — хлопья, с SN_NEAR0
   // — кристаллы
-  static const int SN_MID0 = 12, SN_NEAR0 = 20;
+  static constexpr int SN_MID0 = 12, SN_NEAR0 = 20;
   static const int NSROT = 8;  // поворотов кристалла в пределах 60°
   void snow_apply_(const Params &p, bool relayout);
   void snow_respawn_(int i, bool enter);
@@ -675,7 +675,7 @@ class WeatherFx : public Component {
   Spot cover_spot_{};
 
   // ---- Листопад (leaves.cpp) ----
-  static const int NLF = 16;  // листьев
+  static constexpr int NLF = 16;  // листьев
   bool leaf_sprites_();
   void leaf_frame_(int idx);
   void leaf_free_();

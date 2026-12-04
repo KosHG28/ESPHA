@@ -673,14 +673,14 @@ void WeatherFx::frame(const Params &p) {
 
   // Зарево, марево и самолёт меняются без перестройки погоды
   const float glow = std::min(std::max(p.glow, 0.0f), 1.0f);
-  if (std::fabs(glow - this->horizon_) > 0.02f || (glow > 0.01f && p.dawn != this->dawn_)) {
-    const bool vis = (glow > 0.01f) != (this->horizon_ > 0.01f);
+  const bool glow_visibility_changed = (glow > 0.01f) != (this->horizon_ > 0.01f);
+  if (glow_visibility_changed || std::fabs(glow - this->horizon_) > 0.02f || (glow > 0.01f && p.dawn != this->dawn_)) {
     this->horizon_ = glow;
     this->dawn_ = p.dawn;
     this->glow_apply_();
     lv_area_t ga = {0, 250, 465, 465};
     this->invalidate_(ga);
-    if (vis)
+    if (glow_visibility_changed)
       this->update_root_();
   }
   if (p.heat != this->heat_on_) {
@@ -698,6 +698,11 @@ void WeatherFx::frame(const Params &p) {
   if (p.heat_lightning != this->hl_mode_) {
     this->hl_apply_(p.heat_lightning);
     this->update_root_();
+  }
+  // «Фон погоды: Выкл» убирает сугроб даже при том же режиме осадков.
+  if (!p.snow_cover && this->cover_ > 0) {
+    this->cover_ = 0;
+    this->cover_update_();
   }
 
   const bool any = this->nd_ || this->nrs_ || this->nf_ || this->nsn_ || this->nlf_ || this->cover_ > 0 || this->ncl_ ||

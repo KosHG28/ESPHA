@@ -145,13 +145,9 @@ void WeatherFx::snow_apply_(const Params &p, bool relayout) {
   for (int k = 0; k < 3; k++)
     this->c_snow_[k] = lv_color_hex(SNOW_C[pal][k]);
   this->c_cover_ = lv_color_hex(COVER_C[pal]);
-  // Сугроб растёт в снег, тает без него; «Фон погоды: Выкл» убирает его сразу
+  // Сугроб растёт в снег и тает без него
   this->cover_rate_ = c ? (p.mode == 3 ? 0.5f : 1.0f) * c / 16.0f / COVER_GROW_S
                         : -1.0f / (p.mode == 1 || p.mode == 4 ? COVER_RAIN_S : COVER_MELT_S);
-  if (!p.snow_cover && this->cover_ > 0) {
-    this->cover_ = 0;
-    this->cover_update_();
-  }
   if (c && !this->sn_dot_.buf) {
     draw_soft_dot(this->sn_dot_, 1.2f, 1.2f);
     draw_soft_dot(this->sn_flake_, 2.3f, 1.8f);

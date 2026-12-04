@@ -92,23 +92,14 @@ globals:
     type: bool
     restore_value: false
     initial_value: 'false'
-  # «Показать праздник»: какой и до какого момента millis()
+  # Какой праздник сейчас показываем для проверки
   - id: hol_preview
     type: int
-    restore_value: false
-    initial_value: '0'
-  - id: hol_preview_until
-    type: uint32_t
     restore_value: false
     initial_value: '0'
   # Цвета салюта: 0 разноцветный, 1 бело-сине-красный, 2 красно-золотой
   - id: fw_palette
     type: int
-    restore_value: false
-    initial_value: '0'
-  # День программиста: двоичное время и «матрица» до этого момента millis()
-  - id: binary_until
-    type: uint32_t
     restore_value: false
     initial_value: '0'
   # Новогодний отсчёт для проверки: когда начался (0 — не идёт)
@@ -225,17 +216,23 @@ text:
       - script.execute: holiday_check
 
 script:
+  # Пока скрипт выполняется, показываем двоичное время и «матрицу».
+  - id: programmer_effect
+    mode: restart
+    then:
+      - delay: 60s
+
   # Салют на странице часов на seconds секунд; экран просыпается
   - id: start_fireworks
     parameters:
       seconds: int
     mode: restart
     then:
-      - lambda: 'id(fireworks_until) = millis() + (uint32_t) seconds * 1000u;'
       - lambda: 'id(wake_src) = "салют";'
       - script.execute: wake_screen
       - lvgl.page.show:
           id: page_clock
+      - delay: !lambda 'return (uint32_t) seconds * 1000u;'
 
   # «Показать праздник»: праздник на 3 минуты, экран просыпается на часах,
   # кот сразу показывает праздничную сценку
@@ -247,9 +244,11 @@ script:
       - lambda: |-
           using namespace weather_fx;
           id(hol_preview) = idx;
-          id(hol_preview_until) = millis() + 180000u;
           id(countdown_t0) = idx == HOL_NEW_YEAR ? millis() : 0;
-          id(binary_until) = idx == HOL_PROGRAMMER ? millis() + 60000u : 0;
+          if (idx == HOL_PROGRAMMER)
+            id(programmer_effect)->execute();
+          else
+            id(programmer_effect)->stop();
       - lambda: 'id(wake_src) = "проверка праздника";'
       - script.execute: wake_screen
       - lvgl.page.show:
@@ -263,6 +262,9 @@ script:
           id(crit)->start_holiday_scene();
           if (idx == HOL_FEB23 || idx == HOL_VICTORY || idx == HOL_RUSSIA || idx == HOL_BIRTHDAY)
             id(start_fireworks)->execute(20);
+      - delay: 3min
+      - lambda: 'id(hol_preview) = 0;'
+      - script.execute: holiday_check
 
   # Раз в минуту (из refresh_clock) и при смене настроек: какой сегодня
   # праздник, гореть ли гирлянде, кого поздравить
@@ -378,15 +380,13 @@ script:
             h = HOL_NONE;
 
           // «Показать праздник» — поверх всего, на 3 минуты
-          const bool preview = (int32_t) (id(hol_preview_until) - millis()) > 0 && id(hol_preview) > 0;
+          const bool preview = id(hol_preview) != 0;
           if (preview) {
             h = id(hol_preview);
             if (h == HOL_SOLSTICE)
               season = (m >= 3 && m <= 8) ? 2 : 4;
             if (h == HOL_EQUINOX)
               season = (m >= 9 || m <= 2) ? 3 : 1;
-          } else {
-            id(hol_preview) = 0;
           }
 
           // Подпись вместо восхода и заката
@@ -475,7 +475,9 @@ script:
 
           // День программиста: в 0, 16, 32 и 48 минут — минута двоичного времени
           if (h == HOL_PROGRAMMER && !preview && now.minute % 16 == 0)
-            id(binary_until) = millis() + 60000u;
+            id(programmer_effect)->execute();
+          else if (h != HOL_PROGRAMMER)
+            id(programmer_effect)->stop();
           // 1 апреля: первый розыгрыш — через 1–5 минут
           if (h == HOL_APRIL1) {
             if (id(april_next) == 0)
@@ -484,10 +486,10 @@ script:
             id(april_next) = 0;
           }
 
-          if (changed) {
-            id(weather_apply)->execute();
+          // Погодные эффекты зависят и от даты, температуры и режима проверки.
+          id(weather_apply)->execute();
+          if (changed)
             id(clock_colors)->execute();
-          }
 
   # 1 апреля: розыгрыш. По очереди — цифры на полторы секунды переворачиваются
   # вверх ногами, или время на две секунды «врёт», а следом — карточка
@@ -601,7 +603,7 @@ interval:
           }
 
           // День программиста: часы и минуты двоичными числами
-          const bool bin = (int32_t) (id(binary_until) - ms) > 0 && now.is_valid();
+          const bool bin = id(programmer_effect)->is_running() && now.is_valid();
           static bool bin_shown = false;
           if (bin) {
             char buf[16];

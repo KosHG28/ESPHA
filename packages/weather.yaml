@@ -57,16 +57,6 @@ globals:
     type: int
     restore_value: false
     initial_value: '0'
-  # Радуга горит, пока millis() не дошёл до этого момента
-  - id: rainbow_until
-    type: uint32_t
-    restore_value: false
-    initial_value: '0'
-  # Салют идёт, пока millis() не дошёл до этого момента
-  - id: fireworks_until
-    type: uint32_t
-    restore_value: false
-    initial_value: '0'
   # Солнце: ясный день
   - id: weather_sun
     type: bool
@@ -88,7 +78,9 @@ text_sensor:
           };
           const bool dry = x == "clear" || x == "partly_cloudy" || x == "cloudy";
           if (wet(prev) && dry && !id(is_night))
-            id(rainbow_until) = millis() + 600000u;
+            id(rainbow_effect)->execute();
+          else if (!dry)
+            id(rainbow_effect)->stop();
           prev = x;
       - script.execute: weather_apply
       - script.execute: weather_icon
@@ -177,6 +169,12 @@ select:
       - script.execute: weather_apply
 
 script:
+  # Пока скрипт работает, в «Авто» видна радуга после дождя.
+  - id: rainbow_effect
+    mode: restart
+    then:
+      - delay: 10min
+
   # Пересчитать «ночь» и, если она сменилась, звёзды и иконку. Вызывается
   # при смене sun.sun и раз в минуту из refresh_clock
   - id: update_night
@@ -440,7 +438,7 @@ interval:
           // Радуга — после дождя или пунктом «Радуга»; солнце при ней прячется:
           // в жизни оно за спиной у того, кто смотрит на радугу
           const size_t fx_sel = id(weather_fx_select).active_index().value_or(0);
-          p.rainbow = fx_sel == 11 || (fx_sel == 0 && (int32_t) (id(rainbow_until) - millis()) > 0 && !id(is_night));
+          p.rainbow = fx_sel == 11 || (fx_sel == 0 && id(rainbow_effect)->is_running() && !id(is_night));
           p.sun = id(weather_sun) && !p.rainbow;
           // Иней по краю экрана — в мороз от −15° (сходит выше −14°)
           static bool frost = false;
@@ -451,9 +449,9 @@ interval:
             else if (t_out > -14.0f)
               frost = false;
           }
-          p.frost = frost || fx_sel == 12;
+          p.frost = fx_sel != 1 && (frost || fx_sel == 12);
           p.garland = id(fx_garland);
-          p.fireworks = (int32_t) (id(fireworks_until) - millis()) > 0;
+          p.fireworks = id(start_fireworks)->is_running();
           p.kite = id(weather_kite);
           p.dim = id(screen_dimmed);
           // Сугроб после снега тает сам; при «Фоне погоды: Выкл» — сразу убрать
@@ -513,7 +511,7 @@ interval:
             p.halo = id(weather_stars) ? 3 : 2;
           else if (fx_sel != 1 && icy)
             p.halo = id(weather_stars) ? 1 : (id(weather_sun) ? 2 : 0);
-          p.matrix = fx_sel != 1 && (int32_t) (id(binary_until) - millis()) > 0;
+          p.matrix = fx_sel != 1 && id(programmer_effect)->is_running();
           p.fw_palette = id(fw_palette);
           p.moon_force = preview && (hol == HOL_FULL_MOON || hol == HOL_SUPERMOON || hol == HOL_ECLIPSE) ? hol : 0;
           // Зарево у горизонта: Солнце в пределах ~6° от горизонта, сильнее
