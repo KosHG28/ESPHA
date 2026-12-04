@@ -206,6 +206,7 @@ void WeatherFx::moon_(const Params &p) {
   float red = this->moon_red_;
   const int64_t minute = utc / 60;
   if (force) {
+    this->moon_ev_min_ = -1;
     ev = force;
     red = force == HOL_ECLIPSE ? 1.0f : 0.0f;
   } else if (minute != this->moon_ev_min_) {

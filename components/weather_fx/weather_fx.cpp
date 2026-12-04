@@ -646,7 +646,8 @@ void WeatherFx::frame(const Params &p) {
                   ((p.night ? 1 : 0) << 28) | ((p.fireflies ? 1 : 0) << 29) | ((p.matrix ? 1 : 0) << 30);
   this->fw_pal_ = p.fw_palette;
   // Где сейчас Солнце и Луна на небе дома (sky.cpp)
-  this->ephem_(p);
+  if (p.active && (p.sun || p.stars))
+    this->ephem_(p);
   // Гало появляется и уходит само (halo_): ему нужны солнце или луна
   this->halo_mode_ = p.halo;
   bool refull = false;

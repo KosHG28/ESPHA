@@ -308,10 +308,7 @@ lvgl:
           scrollable: false
           on_click:
             - script.stop: show_message
-            - lvgl.widget.hide: msg_card
-            - text.set:
-                id: msg_text
-                value: ""
+            - script.execute: dismiss_message
           widgets:
             - label:
                 id: msg_label

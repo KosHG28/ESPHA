@@ -638,7 +638,9 @@ script:
           then:
             - if:
                 condition:
-                  lambda: 'return !id(wake_screen)->is_running() && !id(nightlight_on) && !id(romance_on);'
+                  lambda: |-
+                    const bool message_visible = id(msg_card) && !lv_obj_has_flag(id(msg_card), LV_OBJ_FLAG_HIDDEN);
+                    return !id(wake_screen)->is_running() && !id(nightlight_on) && !id(romance_on) && !message_visible;
                 then:
                   - script.execute: screen_sleep
       # Ночь кончилась или кто-то пришёл — включить

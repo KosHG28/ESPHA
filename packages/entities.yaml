@@ -34,38 +34,27 @@ script:
   - id: refresh_clock
     mode: restart
     then:
-      # Часы и минуты — отдельные надписи без двоеточия. В обычную минуту
-      # меняются только минуты, и перерисовывается только их надпись
-      - lvgl.label.update:
-          id: lbl_time_h
-          text: !lambda |-
-            auto now = id(ha_time).now();
-            if (!now.is_valid())
-              return std::string("--");
-            char buf[4];
-            snprintf(buf, sizeof(buf), "%02d", now.hour);
-            return std::string(buf);
-      - lvgl.label.update:
-          id: lbl_time_m
-          text: !lambda |-
-            auto now = id(ha_time).now();
-            if (!now.is_valid())
-              return std::string("--");
-            char buf[4];
-            snprintf(buf, sizeof(buf), "%02d", now.minute);
-            return std::string(buf);
-      # Новая цифра мягко проявляется за полсекунды. Только если часы на
-      # экране и он не выключен — иначе смотреть некому
       - lambda: |-
-          auto now = id(ha_time).now();
-          if (!now.is_valid())
+          const auto now = id(ha_time).now();
+          const bool valid = now.is_valid();
+          // Строки часов и минут независимы: обновляем только изменившиеся.
+          auto set_time = [](lv_obj_t *label, bool valid, int value) {
+            char text[4] = "--";
+            if (valid)
+              snprintf(text, sizeof(text), "%02d", value);
+            if (strcmp(lv_label_get_text(label), text) != 0)
+              lv_label_set_text(label, text);
+          };
+          set_time(id(lbl_time_h), valid, now.hour);
+          set_time(id(lbl_time_m), valid, now.minute);
+          if (!valid)
             return;
           static int last_h = -1, last_m = -1;
           const bool changed_m = last_m >= 0 && now.minute != last_m;
           const bool changed_h = last_h >= 0 && now.hour != last_h;
           last_h = now.hour;
           last_m = now.minute;
-          // Часы убраны в режиме ожидания — не показывать новую цифру
+          // Новая цифра проявляется только тогда, когда часы видны.
           if (id(screen_off) || id(current_page) != 0 || id(clock_hidden) || !id(sw_clock).state ||
               id(clock_style).active_index().value_or(0) == 0)
             return;
@@ -143,12 +132,13 @@ script:
                   shown2 = z2;
                   lv_obj_set_style_text_color(id(lbl_slot2), color(z2), 0);
                   lv_obj_set_style_text_color(id(lbl_slot2_card), color(z2), 0);
-                  // Словом на странице «Климат» — цветом зоны; норма — бирюзовая
-                  static const char *const WORD[3] = {"Прохладно", "Комфортно", "Жарко"};
-                  lv_obj_t *cf = id(lbl_comfort);
-                  lv_label_set_text(cf, std::isnan(id(ha_slot2).state) ? "" : WORD[z2]);
-                  lv_obj_set_style_text_color(cf, z2 == 1 ? lv_color_hex(0x2DD4BF) : color(z2), 0);
+                  lv_obj_set_style_text_color(id(lbl_comfort), z2 == 1 ? lv_color_hex(0x2DD4BF) : color(z2), 0);
                 }
+                // Датчик может пропасть или вернуться, не меняя цветовую зону.
+                static const char *const WORD[3] = {"Прохладно", "Комфортно", "Жарко"};
+                const char *comfort = std::isnan(id(ha_slot2).state) ? "" : WORD[z2];
+                if (strcmp(lv_label_get_text(id(lbl_comfort)), comfort) != 0)
+                  lv_label_set_text(id(lbl_comfort), comfort);
 
   # Ближайшее событие солнца: днём «закат 18:55», ночью «восход 6:42».
   # Время приходит из sun.sun в UTC в виде 2026-09-25T03:42:10.123+00:00 и
@@ -295,28 +285,37 @@ sensor:
       - delta: 0.5
     on_value:
       - lambda: |-
-          bool ok = !std::isnan(x);
+          const bool ok = std::isfinite(x);
           if (ok) {
             char buf[12];
             snprintf(buf, sizeof(buf), "%.0f%%", x);
-            lv_label_set_text(id(lbl_hum), buf);
-            lv_obj_clear_flag(id(clim_hum), LV_OBJ_FLAG_HIDDEN);
+            if (strcmp(lv_label_get_text(id(lbl_hum)), buf) != 0)
+              lv_label_set_text(id(lbl_hum), buf);
             // Подсказка: ниже 30 % — сухо, выше 60 % — пора проветрить.
             // Обратно — только отойдя от порога на 2 %, чтобы не мигало
-            static int zone = 1;
+            static int zone = 1, shown = -1;
             if (x < 30.0f) zone = 0;
             else if (x > 60.0f) zone = 2;
-            else if (x >= 32.0f && x <= 58.0f) zone = 1;
+            else if ((zone == 0 && x >= 32.0f) || (zone == 2 && x <= 58.0f)) zone = 1;
             static const char *const CAP[3] = {"Сухой воздух", "Влажность", "Проветрите"};
             static const uint32_t COL[3] = {0xFFB74D, 0x2DD4BF, 0x4FC3F7};
-            lv_label_set_text(id(lbl_hum_cap), CAP[zone]);
-            lv_obj_set_style_text_color(id(lbl_hum), lv_color_hex(COL[zone]), 0);
-            lv_obj_set_style_text_color(id(lbl_hum_cap), lv_color_hex(zone == 1 ? 0x8A9199 : COL[zone]), 0);
-          } else {
-            lv_obj_add_flag(id(clim_hum), LV_OBJ_FLAG_HIDDEN);
+            if (zone != shown) {
+              shown = zone;
+              if (strcmp(lv_label_get_text(id(lbl_hum_cap)), CAP[zone]) != 0)
+                lv_label_set_text(id(lbl_hum_cap), CAP[zone]);
+              lv_obj_set_style_text_color(id(lbl_hum), lv_color_hex(COL[zone]), 0);
+              lv_obj_set_style_text_color(id(lbl_hum_cap), lv_color_hex(zone == 1 ? 0x8A9199 : COL[zone]), 0);
+            }
           }
           // С влажностью «на улице» уходит влево, без неё — по центру
-          lv_obj_align(id(clim_out), LV_ALIGN_CENTER, ok ? -85 : 0, 100);
+          const bool visible = !lv_obj_has_flag(id(clim_hum), LV_OBJ_FLAG_HIDDEN);
+          if (ok != visible) {
+            if (ok)
+              lv_obj_clear_flag(id(clim_hum), LV_OBJ_FLAG_HIDDEN);
+            else
+              lv_obj_add_flag(id(clim_hum), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_align(id(clim_out), LV_ALIGN_CENTER, ok ? -85 : 0, 100);
+          }
 
   # ---- диагностика самого устройства ------------------------------------
   - platform: wifi_signal

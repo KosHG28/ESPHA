@@ -145,7 +145,7 @@ static int star_size(float mag) { return mag < 0.7f ? 10 : (mag < 2.0f ? 8 : (ma
 // Вписать фигуру, повёрнутую на ang, в «шапку» круга: по центру
 // прямоугольника, с сохранением пропорций и так, чтобы ни одна звезда не
 // вышла за край круга. Возвращает больший из размеров фигуры в пикселях
-static float fit(const float (*src)[2], const int *sz, int n, float ang, int *ox, int *oy) {
+static float fit(const float (*src)[2], const int *sz, int n, float ang, int *ox = nullptr, int *oy = nullptr) {
   float pts[10][2];
   const float ca = cosf(ang), sa = sinf(ang);
   float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
@@ -176,9 +176,11 @@ static float fit(const float (*src)[2], const int *sz, int n, float ang, int *ox
     if (disc > 0)
       k = std::min(k, (-cd + sqrtf(disc)) / dd);
   }
-  for (int i = 0; i < n; i++) {
-    ox[i] = (int) lroundf(g_box.cx + (pts[i][0] - mx) * k);
-    oy[i] = (int) lroundf(g_box.cy - (pts[i][1] - my) * k);
+  if (ox && oy) {
+    for (int i = 0; i < n; i++) {
+      ox[i] = (int) lroundf(g_box.cx + (pts[i][0] - mx) * k);
+      oy[i] = (int) lroundf(g_box.cy - (pts[i][1] - my) * k);
+    }
   }
   return std::max(bw, bh) * k;
 }
@@ -191,10 +193,9 @@ static float fit(const float (*src)[2], const int *sz, int n, float ang, int *ox
 static float best_turn(const float (*pts)[2], const int *sz, int n, float &size) {
   static const int STEPS = 24;  // через 15°
   float span[STEPS];
-  int ox[10], oy[10];
   float top = 0;
   for (int i = 0; i < STEPS; i++) {
-    span[i] = fit(pts, sz, n, i * (2.0f * PI_F / STEPS), ox, oy);
+    span[i] = fit(pts, sz, n, i * (2.0f * PI_F / STEPS));
     top = std::max(top, span[i]);
   }
   for (int d = 0; d <= STEPS / 2; d++) {
@@ -218,40 +219,23 @@ void WeatherFx::layout_con_(int idx, const float (*pts)[2], int n) {
     sz[i] = star_size(SKY_STARS[c.first + i].mag);
   float size;
   fit(pts, sz, n, best_turn(pts, sz, n, size), ox, oy);
-  // Подпись — над фигурой (без часов — сдвигается от луны, cap_place_)
-  const int lh = lv_font_get_line_height(this->font_cap_);
-  int cap_x = g_box.cap_x, cap_y = g_box.cap_y;
-  {
+  const bool name_changed = !this->con_on_ || this->con_idx_ != idx;
+  if (name_changed) {
     lv_point_t ts;
     lv_text_get_size(&ts, c.name, this->font_cap_, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     this->cap_half_ = (int) ts.x / 2 + 2;
   }
-  this->cap_ok_ = true;
-  if (this->full_) {
-    lv_area_t fig = {10000, 10000, -10000, -10000};
-    for (int i = 0; i < n; i++) {
-      fig.x1 = std::min<int32_t>(fig.x1, ox[i] - 10);
-      fig.y1 = std::min<int32_t>(fig.y1, oy[i] - 10);
-      fig.x2 = std::max<int32_t>(fig.x2, ox[i] + 10);
-      fig.y2 = std::max<int32_t>(fig.y2, oy[i] + 10);
-    }
-    this->cap_ok_ = this->cap_place_(fig, &cap_x, &cap_y);
-  }
-
-  // Если фигура та же, почти не повернулась и подпись на месте — не
-  // перерисовывать
-  bool same = this->con_on_ && this->con_idx_ == idx && this->cn_ == n && this->cap_area_.y1 == cap_y &&
-              this->cap_area_.x1 == cap_x - CAP_W / 2;
+  // Если фигура та же и почти не повернулась, достаточно обновить подпись.
+  bool same = !name_changed && this->cn_ == n;
   for (int i = 0; same && i < n; i++)
     same = std::abs(ox[i] - this->csx_[i]) <= 1 && std::abs(oy[i] - this->csy_[i]) <= 1;
-  if (same)
+  if (same) {
+    this->layout_caption_(false);
     return;
-
-  if (this->con_on_) {
-    this->invalidate_(this->con_area_);
-    if (this->con_idx_ != idx || this->cap_area_.y1 != cap_y || this->cap_area_.x1 != cap_x - CAP_W / 2)
-      this->invalidate_(this->cap_area_);
   }
+
+  if (this->con_on_)
+    this->invalidate_(this->con_area_);
   this->con_idx_ = idx;
   this->con_name_ = c.name;
   this->cn_ = n;
@@ -288,10 +272,24 @@ void WeatherFx::layout_con_(int idx, const float (*pts)[2], int n) {
     }
   }
   this->con_area_ = a;
-  this->cap_area_ = {cap_x - CAP_W / 2, cap_y, cap_x + CAP_W / 2, cap_y + lh};
   this->con_on_ = true;
   this->invalidate_(this->con_area_);
-  this->invalidate_(this->cap_area_);
+  this->layout_caption_(name_changed);
+}
+
+void WeatherFx::layout_caption_(bool name_changed) {
+  this->cap_moon_ = this->moon_spot_;
+  int x = g_box.cap_x, y = g_box.cap_y;
+  const bool visible = !this->full_ || this->cap_place_(this->con_area_, &x, &y);
+  const lv_area_t area = {x - CAP_W / 2, y, x + CAP_W / 2, y + lv_font_get_line_height(this->font_cap_)};
+  if (visible == this->cap_ok_ && (!visible || (!name_changed && lv_area_is_equal(&area, &this->cap_area_))))
+    return;
+  if (this->cap_ok_)
+    this->invalidate_(this->cap_area_);
+  this->cap_ok_ = visible;
+  this->cap_area_ = area;
+  if (visible)
+    this->invalidate_(area);
 }
 
 // Гелиоцентрические координаты планеты в плоскости эклиптики, а. е.
@@ -363,8 +361,7 @@ void WeatherFx::sky_(const Params &p) {
     this->con_force_ = true;
     return;
   }
-  // Луна зашла на место созвездия или ушла с него — вписать фигуру заново;
-  // наползла на подпись — переставить подпись
+  // Луна зашла на место созвездия или ушла с него — вписать фигуру заново.
   {
     int x1, y1, x2, y2;
     this->con_box_(&x1, &y1, &x2, &y2);
@@ -375,20 +372,18 @@ void WeatherFx::sky_(const Params &p) {
       g_box = nb;
       this->con_force_ = true;
     }
-    if (this->full_ && this->con_on_ && this->cap_ok_ && this->moon_spot_.on) {
-      const lv_area_t &m = this->moon_spot_.a, &a = this->cap_area_;
-      const int cx = (a.x1 + a.x2) / 2;
-      if (m.x1 - 4 <= cx + this->cap_half_ && m.x2 + 4 >= cx - this->cap_half_ && m.y1 - 4 <= a.y2 && m.y2 + 4 >= a.y1)
-        this->con_force_ = true;
-    }
   }
   const bool known = p.utc > 1600000000u && !std::isnan(p.lat) && !std::isnan(p.lon);
   const int64_t minute = known ? (int64_t) (p.utc / 60) : -1;
-  if (!this->con_force_) {
-    if (known && this->con_min_ >= 0 && minute >= this->con_min_ && minute - this->con_min_ < CON_RECALC_MIN)
-      return;
-    if (!known && this->con_min_ == -1)
-      return;
+  const bool recent = known ? (this->con_min_ >= 0 && minute >= this->con_min_ && minute - this->con_min_ < CON_RECALC_MIN)
+                            : this->con_min_ == -1;
+  if (!this->con_force_ && recent) {
+    // Сдвиг подписи не требует подбирать созвездие и пересчитывать планеты.
+    if (this->full_ && this->con_on_ &&
+        (this->cap_moon_.on != this->moon_spot_.on ||
+         (this->moon_spot_.on && !lv_area_is_equal(&this->cap_moon_.a, &this->moon_spot_.a))))
+      this->layout_caption_(false);
+    return;
   }
   this->con_force_ = false;
   this->con_min_ = minute;
@@ -565,7 +560,7 @@ void WeatherFx::con_box_(int *x1, int *y1, int *x2, int *y2) const {
 // порядку: на обычном месте; прямо над фигурой; сбоку от луны на обычной
 // высоте; под фигурой. Подпись не заходит на луну, звёзды фигуры, планеты,
 // погоду на улице и за край круга. fig — где фигура, вместе с ореолом звёзд.
-// Возвращает, нашлось ли такое место (если нет — подпись на обычном месте)
+// Возвращает, нашлось ли место для подписи.
 bool WeatherFx::cap_place_(const lv_area_t &fig, int *x, int *y) const {
   const int lh = lv_font_get_line_height(this->font_cap_), half = this->cap_half_;
   auto meets = [](int x1, int y1, int x2, int y2, const lv_area_t &b) {
@@ -684,7 +679,7 @@ void WeatherFx::sky_paint_(lv_layer_t *layer, const lv_area_t &oc, const lv_area
           this->con_star_paint_(layer, x, y, this->csz_[i], tw(this->csz_[i] >= 8 ? 1 : 2));
       }
     }
-    if (this->tw_q_[3] && to_abs(this->cap_area_)) {
+    if (this->cap_ok_ && this->tw_q_[3] && to_abs(this->cap_area_)) {
       lv_draw_label_dsc_t lb;
       lv_draw_label_dsc_init(&lb);
       lb.text = this->con_name_;

@@ -60,6 +60,14 @@ api:
             color: !lambda 'return color;'
 
 script:
+  - id: dismiss_message
+    then:
+      - lvgl.widget.hide: msg_card
+      - text.set:
+          id: msg_text
+          value: ""
+      - script.execute: power_eval
+
   - id: show_message
     parameters:
       text: string
@@ -72,7 +80,7 @@ script:
           condition:
             lambda: 'return text.empty();'
           then:
-            - lvgl.widget.hide: msg_card
+            - script.execute: dismiss_message
             - script.stop: show_message
       - lambda: |-
           // Короткое сообщение — крупнее, длинное — помельче, чтобы влезло
@@ -106,7 +114,4 @@ script:
           id: page_clock
       - lvgl.widget.show: msg_card
       - delay: !lambda 'return (uint32_t) seconds * 1000;'
-      - lvgl.widget.hide: msg_card
-      - text.set:
-          id: msg_text
-          value: ""
+      - script.execute: dismiss_message

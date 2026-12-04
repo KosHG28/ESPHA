@@ -204,6 +204,7 @@ class WeatherFx : public Component {
   void sky_apply_();
   void sky_paint_(lv_layer_t *layer, const lv_area_t &oc, const lv_area_t &clip);
   void layout_con_(int idx, const float (*pts)[2], int n);
+  void layout_caption_(bool name_changed);
   void meteor_(uint32_t now);
   void meteor_sprite_();
   void meteor_paint_(lv_layer_t *layer, const lv_area_t &oc, const lv_area_t &clip);
@@ -374,7 +375,8 @@ class WeatherFx : public Component {
   // Подпись созвездия: половина ширины надписи; нашлось ли ей место, где её
   // ничто не закрывает (cap_place_)
   int cap_half_{0};
-  bool cap_ok_{true};
+  bool cap_ok_{false};
+  Spot cap_moon_{};
   int kite_mode_{0};
 
   // Движение считается по реально прошедшему времени: k_ — во сколько раз
